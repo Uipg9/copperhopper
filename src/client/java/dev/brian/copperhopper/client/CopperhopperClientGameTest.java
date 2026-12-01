@@ -15,7 +15,9 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 
 /**
  * In-game test: chest -> hopper -> chest, once with a copper hopper and once with a vanilla hopper,
- * started on the same tick. The copper lane must move items, but about half as many.
+ * started on the same tick. The copper lane must move items, but about half as many. The same again
+ * with two hoppers chained (chest -> hopper -> hopper -> chest), which exercises vanilla's 8 - k
+ * cooldown on a receiving hopper.
  * Run with {@code .\gradlew.bat runClientGameTest}; screenshots land in
  * {@code build\run\clientGameTest\screenshots}.
  */
@@ -23,6 +25,8 @@ public class CopperhopperClientGameTest implements FabricClientGameTest {
 	private static final BlockPos COPPER_OUT = new BlockPos(2, 101, 6);
 	private static final BlockPos VANILLA_OUT = new BlockPos(5, 101, 6);
 	private static final BlockPos PICKUP_HOPPER = new BlockPos(8, 101, 6);
+	private static final BlockPos COPPER_CHAIN_OUT = new BlockPos(2, 101, 8);
+	private static final BlockPos VANILLA_CHAIN_OUT = new BlockPos(5, 101, 8);
 	private static final int RUN_TICKS = 160;
 
 	@Override
@@ -50,6 +54,8 @@ public class CopperhopperClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("tp @p 5.5 102 1.5 0 30");
 			buildLane(world, COPPER_OUT, "copperhopper:copper_hopper");
 			buildLane(world, VANILLA_OUT, "minecraft:hopper");
+			buildChain(world, COPPER_CHAIN_OUT, "copperhopper:copper_hopper");
+			buildChain(world, VANILLA_CHAIN_OUT, "minecraft:hopper");
 			// pickup check: a copper hopper with nothing above, an item entity dropped onto it
 			world.getServer().runCommand("setblock 8 101 6 copperhopper:copper_hopper[facing=north]");
 			context.waitTicks(2);
@@ -68,6 +74,10 @@ public class CopperhopperClientGameTest implements FabricClientGameTest {
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
 					"item replace block 5 103 6 container.0 with minecraft:cobblestone 64");
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
+					"item replace block 2 104 8 container.0 with minecraft:cobblestone 64");
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
+					"item replace block 5 104 8 container.0 with minecraft:cobblestone 64");
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
 					"summon item 8.5 102.2 6.5 {Item:{id:\"minecraft:diamond\",count:1}}");
 			});
 			context.waitTicks(RUN_TICKS);
@@ -80,6 +90,15 @@ public class CopperhopperClientGameTest implements FabricClientGameTest {
 			expect(vanilla > copper, "copper (" + copper + ") should be slower than vanilla (" + vanilla + ")");
 			expect(Math.abs(copper * 2 - vanilla) <= 3, "copper (" + copper + ") should be about half of vanilla (" + vanilla + ")");
 			expect(count(world, PICKUP_HOPPER) == 1, "copper hopper should pick up the dropped diamond");
+
+			int copperChain = count(world, COPPER_CHAIN_OUT);
+			int vanillaChain = count(world, VANILLA_CHAIN_OUT);
+			System.out.println("[copperhopper] chain after " + RUN_TICKS + " ticks: copper moved " + copperChain
+				+ ", vanilla moved " + vanillaChain);
+			expect(copperChain > 0, "copper hopper chain moved nothing");
+			expect(vanillaChain > copperChain, "copper chain (" + copperChain + ") should be slower than vanilla (" + vanillaChain + ")");
+			expect(Math.abs(copperChain * 2 - vanillaChain) <= 3,
+				"copper chain (" + copperChain + ") should be about half of vanilla (" + vanillaChain + ")");
 		}
 	}
 
@@ -88,6 +107,15 @@ public class CopperhopperClientGameTest implements FabricClientGameTest {
 		world.getServer().runCommand("setblock " + out.getX() + " " + out.getY() + " " + out.getZ() + " chest");
 		world.getServer().runCommand("setblock " + out.getX() + " " + (out.getY() + 1) + " " + out.getZ() + " " + hopper + "[facing=down]");
 		world.getServer().runCommand("setblock " + out.getX() + " " + (out.getY() + 2) + " " + out.getZ() + " chest");
+	}
+
+	/** Chest at y+3, two hoppers facing down at y+2 and y+1, output chest at {@code out}. */
+	private static void buildChain(TestSingleplayerContext world, BlockPos out, String hopper) {
+		String xz = out.getX() + " %d " + out.getZ();
+		world.getServer().runCommand("setblock " + xz.formatted(out.getY()) + " chest");
+		world.getServer().runCommand("setblock " + xz.formatted(out.getY() + 1) + " " + hopper + "[facing=down]");
+		world.getServer().runCommand("setblock " + xz.formatted(out.getY() + 2) + " " + hopper + "[facing=down]");
+		world.getServer().runCommand("setblock " + xz.formatted(out.getY() + 3) + " chest");
 	}
 
 	private static int count(TestSingleplayerContext world, BlockPos pos) {

@@ -10,3 +10,7 @@ with redstone, comparator output, same menu) but moves items at **half speed** (
 Recipe: the hopper shape with 5 copper ingots and a chest. Creative tab: Redstone Blocks, after the hopper.
 
 Requires Fabric API.
+
+## Shopkeeper
+
+If Shopkeeper is installed, the Copper Hopper (90) appears in the Underground tier. Turn off with `config/copperhopper.json` -> `"addToShop": false`.
